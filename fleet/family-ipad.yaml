@@ -1,7 +1,8 @@
 name: Family iPad
 id: family-ipad
 restrictions:
-  allowAppInstallation: false
+  # Hides the App Store icon. allowAppInstallation false would also block cfgutil. See ADR-006.
+  allowUIAppInstallation: false
   allowAppRemoval: false
   allowAccountModification: false
   allowPasscodeModification: false

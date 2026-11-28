@@ -1,12 +1,19 @@
 import type { OperatorEnv } from "./env.ts";
 import { FamdmError } from "./errors.ts";
-import { cfgutilArguments, compile, type Summary, summarize } from "./profile.ts";
-import type { Secrets, Spec } from "./spec.ts";
+import {
+  cfgutilArguments,
+  compile,
+  installAppArguments,
+  type Summary,
+  summarize,
+} from "./profile.ts";
+import { openStore, type Secrets, type Spec } from "./spec.ts";
 
 export type Ports = {
   readText: (path: string) => Promise<string> | string;
   writeFile: (path: string, data: string, mode: number) => Promise<void> | void;
   run: (argv: string[]) => Promise<{ stdout: string; stderr: string; code: number }>;
+  exists: (path: string) => Promise<boolean> | boolean;
 };
 
 export type ActionInput = {
@@ -34,9 +41,10 @@ export async function build(input: ActionInput): Promise<BuildResult> {
   return { outputPath: input.outputPath, summary: summarize(input.spec) };
 }
 
-/** Build the profile, then install it with cfgutil. */
-export async function apply(input: ActionInput): Promise<ApplyResult> {
-  if (input.spec.ecid === undefined) {
+/** Install the profile, then each IPA. A store apply installs the overlay and no IPA. */
+export async function apply(input: ActionInput & { store?: boolean }): Promise<ApplyResult> {
+  const ecid = input.spec.ecid;
+  if (ecid === undefined) {
     throw new FamdmError(
       "ecid-required",
       "The device spec has no ecid. Set it from cfgutil list before applying.",
@@ -50,17 +58,33 @@ export async function apply(input: ActionInput): Promise<ApplyResult> {
       "Apply needs FAMDM_SUPERVISION_CERT and FAMDM_SUPERVISION_KEY.",
     );
   }
-  const built = await build(input);
-  const result = await input.ports.run(
-    cfgutilArguments(
-      { cfgutil: input.env.cfgutil, supervisionCert: cert, supervisionKey: key },
-      input.spec.ecid,
-      built.outputPath,
-    ),
-  );
+  const spec = input.store ? openStore(input.spec) : input.spec;
+  if (!input.store) {
+    for (const pkg of spec.packages ?? []) {
+      if (!(await input.ports.exists(pkg.ipa))) {
+        throw new FamdmError("ipa-missing", `No IPA at ${pkg.ipa}`);
+      }
+    }
+  }
+  const identity = { cfgutil: input.env.cfgutil, supervisionCert: cert, supervisionKey: key };
+  const built = await build({ ...input, spec });
+  const profile = await runCfgutil(input.ports, cfgutilArguments(identity, ecid, built.outputPath));
+  if (!input.store) {
+    for (const pkg of spec.packages ?? []) {
+      await runCfgutil(input.ports, installAppArguments(identity, ecid, pkg.ipa));
+    }
+  }
+  return { ...built, cfgutil: profile };
+}
+
+async function runCfgutil(
+  ports: Ports,
+  argv: string[],
+): Promise<{ stdout: string; stderr: string; code: number }> {
+  const result = await ports.run(argv);
   if (result.code !== 0) {
     const detail = result.stderr.trim() || result.stdout.trim() || `cfgutil exited ${result.code}`;
     throw new FamdmError("cfgutil-failed", detail);
   }
-  return { ...built, cfgutil: result };
+  return result;
 }

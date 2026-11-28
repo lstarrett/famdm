@@ -19,6 +19,7 @@ export type Summary = {
   ecid?: string;
   restrictions: { key: RestrictionKey; title: string; value: boolean }[];
   apps?: { mode: "allowlist" | "denylist"; ids: string[] };
+  packages?: { bundleId: string; ipa: string }[];
   homeScreen?: Spec["homeScreen"];
   wifi: { ssid: string }[];
   wallpaper?: { home?: string; lock?: string };
@@ -38,6 +39,7 @@ export function summarize(spec: Spec): Summary {
   };
   if (spec.ecid !== undefined) summary.ecid = spec.ecid;
   if (spec.apps) summary.apps = { mode: spec.apps.mode, ids: [...spec.apps.ids] };
+  if (spec.packages) summary.packages = spec.packages.map((pkg) => ({ ...pkg }));
   if (spec.homeScreen) summary.homeScreen = structuredClone(spec.homeScreen);
   if (spec.wallpaper) {
     summary.wallpaper = {};
@@ -68,11 +70,9 @@ export function compile(spec: Spec, secrets: Secrets | undefined, version: strin
   );
 }
 
-export function cfgutilArguments(
-  env: { cfgutil: string; supervisionCert: string; supervisionKey: string },
-  ecid: string,
-  profilePath: string,
-): string[] {
+type CfgutilIdentity = { cfgutil: string; supervisionCert: string; supervisionKey: string };
+
+function cfgutilPrefix(env: CfgutilIdentity, ecid: string): string[] {
   return [
     env.cfgutil,
     "--format",
@@ -83,9 +83,19 @@ export function cfgutilArguments(
     env.supervisionKey,
     "-e",
     ecid,
-    "install-profile",
-    profilePath,
   ];
+}
+
+export function cfgutilArguments(
+  env: CfgutilIdentity,
+  ecid: string,
+  profilePath: string,
+): string[] {
+  return [...cfgutilPrefix(env, ecid), "install-profile", profilePath];
+}
+
+export function installAppArguments(env: CfgutilIdentity, ecid: string, ipaPath: string): string[] {
+  return [...cfgutilPrefix(env, ecid), "install-app", ipaPath];
 }
 
 function payloadHead(

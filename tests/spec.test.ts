@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { ZodError } from "zod";
 import {
+  APP_STORE_BUNDLE_ID,
+  openStore,
   parseSecrets,
   parseSpec,
   SETTINGS_BUNDLE_ID,
@@ -45,6 +47,8 @@ describe("parseSpec", () => {
     expect(spec.id).toBe("family-ipad");
     expect(spec.ecid).toBeUndefined();
     expect(spec.apps?.ids).toEqual([SETTINGS_BUNDLE_ID]);
+    expect(spec.restrictions?.allowUIAppInstallation).toBe(false);
+    expect(spec.restrictions?.allowAppInstallation).toBeUndefined();
     expect(spec.restrictions?.forceWiFiToAllowedNetworksOnly).toBe(false);
   });
 
@@ -111,6 +115,62 @@ homeScreen:
               bundleId: com.example.extra
 `),
     ).toThrow(/com\.example\.extra/);
+  });
+
+  test("allowAppInstallation false plus an IPA is rejected", () => {
+    expect(() =>
+      parseSpec(`
+name: Family iPad
+id: family-ipad
+restrictions:
+  allowAppInstallation: false
+apps:
+  mode: allowlist
+  ids:
+    - ${SETTINGS_BUNDLE_ID}
+    - com.example.game
+packages:
+  - bundleId: com.example.game
+    ipa: apps/game.ipa
+`),
+    ).toThrow(/allowAppInstallation false blocks Configurator installs/);
+  });
+
+  test("a store window does not place an App Store the denylist removes", () => {
+    const spec = parseSpec(`
+name: Family iPad
+id: family-ipad
+apps:
+  mode: denylist
+  ids:
+    - ${APP_STORE_BUNDLE_ID}
+homeScreen:
+  pages:
+    - - type: application
+        bundleId: ${SETTINGS_BUNDLE_ID}
+`);
+    const opened = openStore(spec);
+    expect(opened.restrictions?.allowUIAppInstallation).toBe(true);
+    expect(opened.homeScreen?.pages[0]).toEqual([
+      { type: "application", bundleId: SETTINGS_BUNDLE_ID },
+    ]);
+    expect(spec.restrictions?.allowUIAppInstallation).toBeUndefined();
+  });
+
+  test("a package bundle id must be on the allowlist", () => {
+    expect(() =>
+      parseSpec(`
+name: Family iPad
+id: family-ipad
+apps:
+  mode: allowlist
+  ids:
+    - ${SETTINGS_BUNDLE_ID}
+packages:
+  - bundleId: com.example.game
+    ipa: apps/game.ipa
+`),
+    ).toThrow(/com\.example\.game is not on the allowlist/);
   });
 
   test("wallpaper with no path is rejected", () => {

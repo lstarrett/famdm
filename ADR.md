@@ -116,3 +116,43 @@ valid target.
 - **Why:** The actions are the part both adapters share, and the summary is the part an adapter may
   show without handing out the profile XML or a Wi-Fi password. An action that only one adapter
   could perform is what would mean the boundary had failed.
+
+## ADR-006: The iPad uses the family Apple Account, and Configurator installs stay available
+
+- **Status:** Accepted
+- **Context:** The iPad is signed in to a family Apple Account. The operator's personal account
+  stays on the Mac and is not signed in on the iPad. Apple Configurator has its own Account sign-in,
+  separate from the Mac's, so Configurator can use the family account while System Settings stays on
+  the personal one. An app installed that way launches only for the account that purchased it.
+  Family Sharing does not retarget a Configurator install onto a different account.
+  `allowAppInstallation` set to false hides the App Store and also blocks `cfgutil install-app`. The
+  documented override is an MDM install command.
+- **Decision:** The on-device lock is `allowUIAppInstallation`. Apps the family account purchased
+  are local IPAs, installed with `cfgutil install-app` after the profile. Apps purchased by another
+  family member are downloaded by the family account during `famdm apply --store`, which turns that
+  one restriction on, adds the App Store to an allowlist, and places the icon on a Home Screen that
+  omitted it. A later apply restores the committed spec. The overlay is not written back to
+  `fleet/`.
+- **Alternatives:** Sign the iPad in to the purchaser's personal account. Remove the whole profile
+  whenever a new app is needed.
+- **Why:** The family account is already the iPad's account, and Configurator can use it without
+  changing the Mac's sign-in. A need for the iPad to have no Apple Account at all is what would
+  change this.
+
+## ADR-007: This family does not use Apple School Manager or Apple Business Manager
+
+- **Status:** Won't do
+- **Context:** An iPad with no Apple Account gets its apps by device assignment. Apple School
+  Manager does that for a K–12 or higher-education organization, verified through a second contact,
+  and Apple has told homeschool households they do not qualify. Apple Business Manager does it for a
+  verified business: a D-U-N-S number, a business email, licenses bought again in Apps and Books,
+  and either a device-management service or Configurator signed in with a Managed Apple Account. A
+  personally owned iPad added through Configurator can be released from the organization for 30
+  days.
+- **Decision:** FamDM does not enroll this family in either program. The iPad stays on the family
+  Apple Account (ADR-006).
+- **Alternatives:** Stand up Apple Business Manager and buy the licenses again. Enroll as a school,
+  which Apple will not verify for a household.
+- **Why:** School Manager is not available to this family, and Business Manager is the wrong amount
+  of organization for one iPad. It would reopen if the family later has an organization Apple will
+  verify and the iPad must not be signed in to any Apple Account.

@@ -26,3 +26,6 @@ dist/
 
 # Wi-Fi passwords. See secrets.example.yaml.
 secrets.yaml
+
+# App binaries a fleet spec names. FamDM does not download them.
+*.ipa

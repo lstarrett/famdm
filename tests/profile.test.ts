@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { FamdmError } from "../src/errors.ts";
-import { cfgutilArguments, compile, summarize } from "../src/profile.ts";
+import { cfgutilArguments, compile, installAppArguments, summarize } from "../src/profile.ts";
 import { parseSpec, SETTINGS_BUNDLE_ID, type Secrets, type Spec } from "../src/spec.ts";
 
 const version = "0.1.0";
@@ -24,6 +25,13 @@ describe("compile", () => {
   test("emits the same bytes for the same inputs", () => {
     const device = spec();
     expect(compile(device, undefined, version)).toBe(compile(device, undefined, version));
+  });
+
+  test("the starter hides the App Store icon and does not block Configurator installs", () => {
+    const text = readFileSync(new URL("../fleet/family-ipad.yaml", import.meta.url), "utf8");
+    const xml = compile(parseSpec(text), undefined, version);
+    expect(xml).toMatch(/<key>allowUIAppInstallation<\/key>\n\s*<false\/>/);
+    expect(xml).not.toContain("allowAppInstallation");
   });
 
   test("names the profile, locks removal, and stamps the version", () => {
@@ -143,6 +151,30 @@ wallpaper:
     expect(xml).not.toContain("com.apple.wallpaper");
     expect(xml).not.toContain("fleet/home.png");
     expect(summarize(device).wallpaper).toEqual({ home: "fleet/home.png" });
+  });
+});
+
+describe("installAppArguments", () => {
+  test("installs one IPA for one ECID with the supervision identity", () => {
+    expect(
+      installAppArguments(
+        { cfgutil: "/usr/local/bin/cfgutil", supervisionCert: "id.crt", supervisionKey: "id.key" },
+        "0xABC",
+        "apps/game.ipa",
+      ),
+    ).toEqual([
+      "/usr/local/bin/cfgutil",
+      "--format",
+      "plist",
+      "-C",
+      "id.crt",
+      "-K",
+      "id.key",
+      "-e",
+      "0xABC",
+      "install-app",
+      "apps/game.ipa",
+    ]);
   });
 });
 

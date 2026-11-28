@@ -67,7 +67,8 @@ gitignored.
 | `bun run famdm -- build fleet/family-ipad.yaml` | compiles that spec to `dist/`                       |
 | `bun run famdm -- apply fleet/family-ipad.yaml` | compiles it and installs it with cfgutil            |
 
-`build` takes `-o <path>` when the output should not be `dist/<id>.mobileconfig`.
+`build` takes `-o <path>` when the output should not be `dist/<id>.mobileconfig`. `apply` takes
+`--store`, which installs one profile that shows the App Store and installs no IPA.
 
 ## One-time device setup
 
@@ -76,8 +77,24 @@ Export the supervision identity as unencrypted DER, and set `FAMDM_SUPERVISION_C
 `FAMDM_SUPERVISION_KEY` to those two files, kept outside this repository. Run `cfgutil list`, and
 copy the device's ECID into `ecid` on its fleet file.
 
-Install the apps the allowlist will keep before applying a profile that turns the App Store off.
-FamDM does not install App Store apps.
+The iPad stays signed in to the family Apple Account. This Mac stays signed in to the operator's own
+Apple Account. In Apple Configurator, choose Account > Sign In and sign in to the family account
+there. That session is Configurator's, and it does not sign the Mac out of iCloud. The operator's
+personal account is not signed in on the iPad. Confirm Configurator's Account menu shows the family
+account while System Settings still shows the personal one. The sign-in asks for the family
+account's verification code.
+
+An app the family account purchased is added in Apple Configurator while that account is signed in,
+kept as an `.ipa`, and named under `packages` with its bundle id on the allowlist. `famdm apply`
+installs the profile and then each IPA. `allowUIAppInstallation: false` keeps the App Store off the
+Home Screen, and Configurator installs still work. Do not set `allowAppInstallation` to false while
+a package is named. That key blocks those installs, and the spec is rejected.
+
+An app purchased by another family member is downloaded by the family account on the iPad, through
+Family Sharing. `famdm apply --store` shows the App Store for that install. It turns
+`allowUIAppInstallation` on, adds the App Store to an allowlist, and places the icon on the first
+Home Screen page when the layout omitted it. No other restriction changes, no IPA is installed, and
+the fleet file is not rewritten. After the download, `famdm apply` puts the committed profile back.
 
 ## Deployment
 

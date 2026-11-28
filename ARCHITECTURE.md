@@ -36,7 +36,8 @@ supervised iPad with `cfgutil`.
 Authoring is editing a YAML file under `fleet/`. Build reads that file and, when the spec names a
 Wi-Fi network, the passwords in the secrets file. It validates both, compiles one `.mobileconfig`,
 and writes it under `dist/`. Apply does that and then runs `cfgutil install-profile`, passing the
-supervision certificate, the supervision key, and the device's ECID.
+supervision certificate, the supervision key, and the device's ECID. When the spec names packages,
+it then runs `cfgutil install-app` once per IPA.
 
 The command line is the only adapter this version ships. It parses arguments, loads files, and calls
 `build` or `apply` in [src/actions.ts](src/actions.ts). A web UI or a REST API would be a second
@@ -44,9 +45,10 @@ adapter over those same actions (ADR-005): the same schema, summaries rather tha
 on this Mac, still installing with `cfgutil`. This version opens no socket.
 
 FamDM does not enroll a device in MDM, speak APNs, or use declarative device management. It does not
-erase or supervise a device; that stays a manual step in Apple Configurator. It does not install App
-Store apps. It does not put a wallpaper image in the profile (ADR-004). It never sets
-`allowHostPairing`, so the Mac that holds the supervision identity can install the next profile.
+erase or supervise a device; that stays a manual step in Apple Configurator. It installs an App
+Store app only from a local IPA the spec names, and it does not download one. It does not put a
+wallpaper image in the profile (ADR-004). It never sets `allowHostPairing`, so the Mac that holds
+the supervision identity can install the next profile.
 
 ### Trust boundary
 
@@ -82,10 +84,25 @@ sets is emitted, including an explicit false.
 
 `apps.mode: allowlist` emits `allowListedAppBundleIDs`. `denylist` emits `blockedAppBundleIDs`. An
 allowlist must include `com.apple.Preferences`. When an allowlist is set, every bundle id on the
-Home Screen, including an app inside a folder, must be on it. The apps are already on the device
-before that allowlist and the App Store restriction are applied. The two app-list keys are
-deprecated in iPadOS 27 and still honored; what would move them off configuration profiles is
-recorded in ADR-001.
+Home Screen, including an app inside a folder, must be on it. The two app-list keys are deprecated
+in iPadOS 27 and still honored; what would move them off configuration profiles is recorded in
+ADR-001.
+
+`allowUIAppInstallation: false` removes the App Store from the Home Screen and leaves
+`cfgutil install-app` working. `allowAppInstallation: false` also blocks that install. A spec that
+sets it false and names an IPA is rejected.
+
+`packages` names local IPA files for allowlisted bundle ids. The files are gitignored. Apply checks
+that each file exists, installs the profile, then runs `cfgutil install-app` once per file.
+`summarize` lists the paths and not the file bytes. FamDM does not download the files. The iPad's
+Apple Account is the family account, and Configurator's own Account menu is signed in to that same
+account while the Mac stays on the operator's (ADR-006).
+
+`openStore` is the spec `famdm apply --store` installs. It sets `allowUIAppInstallation` to true,
+adds `com.apple.AppStore` to an allowlist, and places that icon on the first Home Screen page when a
+layout omits it and a denylist does not remove it. No other restriction changes. Apply does not
+write the overlay back to `fleet/` and does not install the IPAs. Apple School Manager and Apple
+Business Manager are not used (ADR-007).
 
 ### Home screen
 
@@ -110,8 +127,8 @@ It does not contain the image. Installing that image is ADR-004.
 ### Summary
 
 `summarize` projects a spec to the fields an adapter may return: restriction titles and values,
-apps, layout, SSIDs, wallpaper paths, and the ECID when one is set. The summary has no passwords and
-no profile XML.
+apps, package paths, layout, SSIDs, wallpaper paths, and the ECID when one is set. The summary has
+no passwords and no profile XML.
 
 ### Compiled profile
 
@@ -169,16 +186,16 @@ clone cannot count.
 
 ## Module map
 
-| Path             | Owns                                                                       |
-| ---------------- | -------------------------------------------------------------------------- |
-| `src/errors.ts`  | `FamdmError`, the operator-facing failure                                  |
-| `src/plist.ts`   | the XML property-list encoder                                              |
-| `src/spec.ts`    | the spec and secrets schemas, the restriction catalog, parse and serialize |
-| `src/profile.ts` | `compile`, `summarize`, and `cfgutilArguments`                             |
-| `src/actions.ts` | `build` and `apply`, over the ports a later adapter would also pass        |
-| `src/env.ts`     | `loadEnv`                                                                  |
-| `src/cli.ts`     | the command-line adapter                                                   |
-| `src/version.ts` | the release line and the commit-counted patch                              |
+| Path             | Owns                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `src/errors.ts`  | `FamdmError`, the operator-facing failure                                            |
+| `src/plist.ts`   | the XML property-list encoder                                                        |
+| `src/spec.ts`    | the spec and secrets schemas, the restriction catalog, parse, serialize, `openStore` |
+| `src/profile.ts` | `compile`, `summarize`, `cfgutilArguments`, and `installAppArguments`                |
+| `src/actions.ts` | `build` and `apply`, over the ports a later adapter would also pass                  |
+| `src/env.ts`     | `loadEnv`                                                                            |
+| `src/cli.ts`     | the command-line adapter                                                             |
+| `src/version.ts` | the release line and the commit-counted patch                                        |
 
 ## Testing strategy
 

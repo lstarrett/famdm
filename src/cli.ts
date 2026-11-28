@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { ZodError } from "zod";
 import { apply, build, type Ports } from "./actions.ts";
@@ -8,12 +8,12 @@ import { parseSecrets, parseSpec, type Secrets } from "./spec.ts";
 import { appVersion } from "./version.ts";
 
 function usage(): string {
-  return "Usage: famdm build <spec> [-o <path>] | famdm apply <spec>";
+  return "Usage: famdm build <spec> [-o <path>] | famdm apply <spec> [--store]";
 }
 
 type Command =
   | { command: "build"; specPath: string; outputPath: string | undefined }
-  | { command: "apply"; specPath: string };
+  | { command: "apply"; specPath: string; store: boolean };
 
 function parseArgs(argv: string[]): Command {
   const [command, specPath, ...rest] = argv;
@@ -21,8 +21,9 @@ function parseArgs(argv: string[]): Command {
     throw new FamdmError("usage", usage());
   }
   if (command === "apply") {
-    if (rest.length > 0) throw new FamdmError("usage", usage());
-    return { command, specPath };
+    if (rest.length === 0) return { command, specPath, store: false };
+    if (rest.length === 1 && rest[0] === "--store") return { command, specPath, store: true };
+    throw new FamdmError("usage", usage());
   }
   if (rest.length === 0) return { command, specPath, outputPath: undefined };
   if (rest.length === 2 && rest[0] === "-o" && rest[1] !== undefined && rest[1] !== "") {
@@ -43,6 +44,15 @@ function ports(): Ports {
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, data, { mode });
       await chmod(path, mode);
+    },
+    exists: async (path) => {
+      try {
+        await access(path);
+        return true;
+      } catch (error) {
+        if (isEnoent(error)) return false;
+        throw error;
+      }
     },
     run: async (argv) => {
       const [bin, ...args] = argv;
@@ -104,7 +114,10 @@ async function main(): Promise<void> {
       ? command.outputPath
       : `dist/${spec.id}.mobileconfig`;
   const input = { spec, secrets, env, version, outputPath, ports: ports() };
-  const result = command.command === "apply" ? await apply(input) : await build(input);
+  const result =
+    command.command === "apply"
+      ? await apply({ ...input, store: command.store })
+      : await build(input);
   console.log(JSON.stringify({ outputPath: result.outputPath, summary: result.summary }, null, 2));
 }
 

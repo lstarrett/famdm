@@ -1,0 +1,23 @@
+name: Family iPad
+id: family-ipad
+restrictions:
+  allowAppInstallation: false
+  allowAppRemoval: false
+  allowAccountModification: false
+  allowPasscodeModification: false
+  allowFingerprintModification: false
+  allowEraseContentAndSettings: false
+  allowUIConfigurationProfileInstallation: false
+  allowWallpaperModification: false
+  forceWiFiPowerOn: true
+  # Leave this false until wifi lists the SSIDs and secrets.yaml holds their
+  # passwords. Turning it on with neither is a compile error.
+  forceWiFiToAllowedNetworksOnly: false
+apps:
+  mode: allowlist
+  ids:
+    - com.apple.Preferences
+homeScreen:
+  pages:
+    - - type: application
+        bundleId: com.apple.Preferences

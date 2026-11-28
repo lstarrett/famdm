@@ -1,0 +1,28 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Throwaway scratch space (probes, experiments — never committed)
+/scratch/
+
+# Local working notes
+.left_off
+
+# Local plan archive (optional copies of agent plans — never committed)
+/plans/
+
+# Logs
+*.log
+
+# Editor / OS cruft
+.DS_Store
+
+# Dependencies
+node_modules/
+
+# Generated profiles. They can contain Wi-Fi passwords.
+dist/
+
+# Wi-Fi passwords. See secrets.example.yaml.
+secrets.yaml
